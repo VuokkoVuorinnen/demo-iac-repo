@@ -1,0 +1,18 @@
+#cloud-config
+hostname: ${vm_hostname}
+manage_etc_hosts: true
+
+users:
+  - default
+  - name: ${ssh_username}
+    groups: sudo
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${ssh_pubkey}
+
+package_update: true
+package_upgrade: false
+
+runcmd:
+  - systemctl enable ssh || true

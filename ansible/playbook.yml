@@ -1,0 +1,6 @@
+---
+- name: Configure LAMP stack
+  hosts: lamp
+  become: true
+  roles:
+    - lamp
