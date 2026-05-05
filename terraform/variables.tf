@@ -17,7 +17,7 @@ variable "vm_memory" {
 }
 
 variable "base_image" {
-  description = "Path or URL to an Ubuntu 22.04 cloud image accessible to the VirtualBox provider."
+  description = "Path to a VirtualBox Vagrant .box archive for Ubuntu 24.04. deploy.sh downloads cloud-image/ubuntu-24.04 by default when this is unset."
   type        = string
 }
 

@@ -1,4 +1,7 @@
 .terraform/
+terraform/.virtualbox/
+.cache/
+.demo-ssh/
 *.tfstate
 *.tfstate.*
 ansible/inventory/hosts.ini

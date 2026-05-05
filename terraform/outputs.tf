@@ -1,6 +1,6 @@
 output "vm_name" {
   description = "Virtual machine name."
-  value       = virtualbox_vm.lamp.name
+  value       = var.vm_name
 }
 
 output "ssh_host" {
