@@ -1,177 +1,169 @@
-# AI Generation Disclosure
-
-This repository is intended for academic use and should be treated as **AI-generated work**.
-
-- The project brief was provided in [`PROMPT.md`](PROMPT.md).
-- The repository content was produced with the assistance of an AI coding system.
-- This notice is included deliberately for thesis transparency and reproducibility.
-
 # LAMP Stack IaC Demo
 
-This project demonstrates a small Infrastructure-as-Code workflow that provisions and configures a single local virtual machine running a LAMP stack:
+## AI Generation Disclosure
 
-- **OpenTofu** provisions the VM in VirtualBox
-- **Ansible** configures the server
-- **Shell scripts** orchestrate deployment and teardown
+This repository is a small academic/demo Infrastructure-as-Code reference project. It was created and revised with assistance from an AI coding system, based on the brief in [`PROMPT.md`](PROMPT.md). Keep this disclosure visible if the repository is reused, cited, submitted, or analyzed.
 
-The target stack is:
+This is not production infrastructure. It is intentionally small, local, verbose, and optimized for learning how provisioning and configuration management fit together.
 
-- Ubuntu Server 22.04
+## What It Builds
+
+Running one command creates a local VirtualBox VM and configures a LAMP stack:
+
+- Ubuntu 24.04 LTS guest from the HashiCorp Cloud Vagrant box `cloud-image/ubuntu-24.04`
 - Apache
 - MariaDB
 - PHP
-- UFW firewall with SSH and HTTP allowed
+- UFW with SSH and HTTP allowed
 
-The repository is designed as a simple, educational example that works on Linux and on Windows through WSL, while using VirtualBox as the local hypervisor.
+OpenTofu owns the lifecycle. Shell scripts call `VBoxManage` for the VirtualBox details. Ansible configures the operating system after SSH becomes available.
 
-# Repository Layout
+## Quick Start
+
+Install the host tools first:
+
+```bash
+sudo apt update
+sudo apt install -y virtualbox virtualbox-dkms opentofu ansible xorriso curl openssh-client
+```
+
+If Secure Boot is enabled, Ubuntu may require you to enroll the DKMS module signing key before VirtualBox can start VMs:
+
+```bash
+sudo update-secureboot-policy --enroll-key
+sudo reboot
+```
+
+After reboot, follow the blue MOK enrollment screen. Then run:
+
+```bash
+sudo modprobe vboxdrv
+./scripts/deploy.sh
+```
+
+That is the default path. `deploy.sh` will:
+
+- use `~/.ssh/id_ed25519` if it exists, or create a demo-only key under `.demo-ssh/`
+- download the Ubuntu 24.04 VirtualBox Vagrant box into `.cache/` if no image path is supplied
+- create and start the VM
+- wait for SSH on `127.0.0.1:2222`
+- run the Ansible LAMP playbook
+
+## Inputs And Overrides
+
+The zero-config path downloads the currently pinned AMD64 box:
+
+```text
+https://vagrantcloud.com/cloud-image/boxes/ubuntu-24.04/versions/20260323.0.0/providers/virtualbox/amd64/vagrant.box
+```
+
+The box comes from the HCP Vagrant Registry page:
+
+```text
+https://portal.cloud.hashicorp.com/vagrant/discover/cloud-image/ubuntu-24.04
+```
+
+To use a box file you already downloaded:
+
+```bash
+export TF_VAR_base_image="/absolute/path/to/vagrant.box"
+./scripts/deploy.sh
+```
+
+To use a different box URL while keeping automatic download:
+
+```bash
+export VAGRANT_BOX_URL="https://vagrantcloud.com/cloud-image/boxes/ubuntu-24.04/versions/<version>/providers/virtualbox/amd64/vagrant.box"
+./scripts/deploy.sh
+```
+
+To use your own SSH key:
+
+```bash
+export SSH_PRIVATE_KEY_PATH="$HOME/.ssh/id_ed25519"
+export TF_VAR_ssh_public_key="$(cat "$HOME/.ssh/id_ed25519.pub")"
+./scripts/deploy.sh
+```
+
+Useful OpenTofu overrides:
+
+```bash
+export TF_VAR_vm_name="lamp-demo"
+export TF_VAR_vm_cpus=2
+export TF_VAR_vm_memory=2048
+export TF_VAR_ssh_host_port=2222
+```
+
+## Destroy
+
+Remove the VM and generated Ansible inventory:
+
+```bash
+./scripts/destroy.sh
+```
+
+The runtime VM workspace lives under `terraform/.virtualbox/` and is ignored by Git. The downloaded box cache lives under `.cache/` and is also ignored.
+
+## Architecture
+
+The flow is deliberately explicit:
+
+1. `scripts/deploy.sh` checks required tools and host readiness.
+2. `deploy.sh` chooses or creates SSH credentials and downloads the Vagrant box when needed.
+3. OpenTofu applies `terraform/main.tf`.
+4. `terraform_data.lamp_vm` runs `scripts/vbox-provision.sh`.
+5. `vbox-provision.sh` extracts the `.box`, imports `box.ovf`, attaches a NoCloud seed ISO, configures NAT SSH forwarding, and starts the VM headless.
+6. `deploy.sh` writes `ansible/inventory/hosts.ini`.
+7. `deploy.sh` polls SSH until cloud-init has created the user and installed the key.
+8. Ansible applies `ansible/playbook.yml`.
+
+The NoCloud seed ISO is important: it injects the SSH user and key without requiring Vagrant itself.
+
+## Repository Layout
 
 ```text
 terraform/
     main.tf
     variables.tf
     outputs.tf
-    cloud-init.yaml.tftpl
 
 ansible/
     playbook.yml
-    inventory/
-        hosts.ini
-    roles/
-        lamp/
-            tasks/main.yml
-            handlers/main.yml
-            templates/
+    roles/lamp/
 
 scripts/
     deploy.sh
     destroy.sh
+    vbox-provision.sh
+    vbox-destroy.sh
 ```
 
-# Architecture Overview
+## Troubleshooting
 
-The automation flow is intentionally straightforward:
+`/dev/vboxdrv does not exist`
 
-1. OpenTofu creates a VirtualBox VM with 2 vCPU, 2 GB RAM, NAT networking, and a forwarded SSH port.
-2. Cloud-init provisions the SSH user and authorized key inside the guest.
-3. OpenTofu outputs the host and port needed for SSH access.
-4. The deployment script waits for SSH to become reachable and writes a temporary Ansible inventory file.
-5. Ansible installs/configures Apache, MariaDB, PHP, firewall rules, and a simple `index.php` test page.
+The VirtualBox kernel driver is not loaded. Install/fix `virtualbox-dkms`, enroll the MOK key if Secure Boot is enabled, reboot, then run `sudo modprobe vboxdrv`.
 
-This separation keeps provisioning concerns in OpenTofu and server configuration in Ansible.
+`Key was rejected by service`
 
-# Prerequisites
+Secure Boot blocked the VirtualBox kernel module. Enroll the DKMS MOK key with `sudo update-secureboot-policy --enroll-key`, reboot, and confirm enrollment in the blue MOK screen.
 
-Install the following before running the project:
+`machine already exists`
 
-- VirtualBox
-- OpenTofu
-- Ansible
-- Bash shell environment
-- SSH client
-- Ubuntu Server 22.04 cloud image file or URL usable by the VirtualBox provider
-- SSH key pair for guest access
+A stale VM named `lamp-demo` exists. Run `./scripts/destroy.sh`. If OpenTofu state is already gone, remove it manually with `VBoxManage unregistervm lamp-demo --delete`.
 
-For Windows users, the expected setup is:
+SSH timeout
 
-- Windows + WSL
-- VirtualBox installed on the host
-- OpenTofu, Ansible, Bash, and SSH available from WSL
+Watch the VirtualBox console for the VM and give cloud-init time to finish. The deploy script prints each SSH probe. Confirm the forward exists with `VBoxManage showvminfo lamp-demo --machinereadable | grep natpf`.
 
-# Tool Installation
+Ansible package failures
 
-Use the official installation instructions for your platform:
+The guest needs outbound network access through VirtualBox NAT. Check host connectivity and confirm the guest can resolve package mirrors.
 
+## References
+
+- HCP Vagrant Registry box: <https://portal.cloud.hashicorp.com/vagrant/discover/cloud-image/ubuntu-24.04>
+- Vagrant Cloud API queried during this update: <https://vagrantcloud.com/api/v2/vagrant/cloud-image/ubuntu-24.04>
 - OpenTofu: <https://opentofu.org/docs/intro/install/>
 - Ansible: <https://docs.ansible.com/ansible/latest/installation_guide/intro_installation.html>
 - VirtualBox: <https://www.virtualbox.org/wiki/Downloads>
-
-# Deployment
-
-Export the required variables first:
-
-```bash
-export TF_VAR_base_image="/absolute/path/to/ubuntu-22.04-server-cloudimg-amd64.img"
-export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
-export SSH_PRIVATE_KEY_PATH="$HOME/.ssh/id_ed25519"
-```
-
-Run the full deployment with:
-
-```bash
-./scripts/deploy.sh
-```
-
-The expected flow is:
-
-1. Create the VM through OpenTofu
-2. Wait for SSH availability on `127.0.0.1:<forwarded-port>`
-3. Generate `ansible/inventory/hosts.ini`
-4. Run the Ansible playbook
-
-After deployment, OpenTofu outputs the SSH connection details. This demo keeps networking simple by relying on NAT plus SSH forwarding, so browser access may require an additional VirtualBox port-forward if you want direct host-to-guest HTTP access.
-
-# Destruction
-
-Tear the environment down with:
-
-```bash
-./scripts/destroy.sh
-```
-
-This should remove the VirtualBox VM and any OpenTofu-managed infrastructure state for the demo environment.
-
-# Ansible Responsibilities
-
-The Ansible side of the project is expected to:
-
-- connect through SSH
-- install:
-  - `apache2`
-  - `mariadb-server`
-  - `php`
-  - `php-mysql`
-  - `ufw`
-- enable and start required services
-- deploy a simple PHP test page
-- configure UFW to allow:
-  - SSH
-  - HTTP
-
-# OpenTofu Responsibilities
-
-The OpenTofu side of the project is expected to:
-
-- create a VirtualBox VM
-- allocate 2 CPU
-- allocate 2 GB RAM
-- attach an Ubuntu 22.04 base image
-- configure NAT networking
-- expose SSH through a host port-forward
-- output the SSH host and port used by Ansible
-
-# Cross-Platform Notes
-
-The goal is to keep the repository portable across:
-
-- Linux
-- Windows via WSL
-
-To support that, the project should avoid host-specific scripting assumptions and keep orchestration logic in simple shell scripts.
-
-The only machine-specific inputs are the cloud image path and SSH key paths, both provided through environment variables.
-
-# Educational Scope
-
-This repository is intentionally small. It is meant to demonstrate:
-
-- infrastructure provisioning with OpenTofu
-- post-provisioning configuration with Ansible
-- a reproducible local deployment workflow
-- the boundary between provisioning and configuration management
-
-It is not intended to be production-grade infrastructure.
-
-# Thesis Transparency Note
-
-If this repository is cited, submitted, or analyzed as part of a thesis, the AI-assisted origin should remain visible. The disclosure at the top of this file is included for that purpose and should not be removed without replacing it with an equivalent transparency statement.
