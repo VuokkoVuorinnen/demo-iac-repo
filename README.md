@@ -47,6 +47,7 @@ That is the default path. `deploy.sh` will:
 - download the Ubuntu 24.04 VirtualBox Vagrant box into `.cache/` if no image path is supplied
 - create and start the VM
 - wait for SSH on `127.0.0.1:2222`
+- expose Apache on `http://127.0.0.1:8080/`
 - run the Ansible LAMP playbook
 
 ## Inputs And Overrides
@@ -92,7 +93,29 @@ export TF_VAR_vm_name="lamp-demo"
 export TF_VAR_vm_cpus=2
 export TF_VAR_vm_memory=2048
 export TF_VAR_ssh_host_port=2222
+export TF_VAR_http_host_port=8080
 ```
+
+## WSL Notes
+
+This project can be run from WSL when VirtualBox is installed on Windows, but SSH forwarding needs one extra detail.
+
+VirtualBox opens the forwarded ports on the Windows host. Inside WSL, `127.0.0.1` points at WSL itself, not always at the Windows host. If the deploy script tried to SSH to `127.0.0.1:2222` from WSL, the VM could be running correctly while SSH still timed out.
+
+`deploy.sh` handles this automatically:
+
+- detects WSL
+- reads the Windows host IP from `/etc/resolv.conf`
+- tells OpenTofu/Ansible to connect to that Windows host IP
+- configures VirtualBox NAT forwarding to listen on all Windows host interfaces
+
+In the deploy output, WSL users should see a line like:
+
+```text
+Detected WSL; SSH will connect through Windows host <ip-address>.
+```
+
+The final SSH command will use that detected host address instead of `127.0.0.1`.
 
 ## Destroy
 
@@ -155,6 +178,8 @@ A stale VM named `lamp-demo` exists. Run `./scripts/destroy.sh`. If OpenTofu sta
 SSH timeout
 
 Watch the VirtualBox console for the VM and give cloud-init time to finish. The deploy script prints each SSH probe. Confirm the forward exists with `VBoxManage showvminfo lamp-demo --machinereadable | grep natpf`.
+
+When running from WSL with VirtualBox installed on Windows, SSH cannot always use `127.0.0.1` because that address points at WSL, while VirtualBox is listening on the Windows host. `deploy.sh` detects WSL automatically, configures the VirtualBox SSH forward to listen on all Windows host interfaces, and connects through the Windows host IP from `/etc/resolv.conf`.
 
 Ansible package failures
 

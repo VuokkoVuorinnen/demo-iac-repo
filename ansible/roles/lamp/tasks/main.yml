@@ -40,6 +40,11 @@
   community.general.ufw:
     state: enabled
 
+- name: Remove default Apache index page
+  ansible.builtin.file:
+    path: /var/www/html/index.html
+    state: absent
+
 - name: Deploy PHP test page
   ansible.builtin.template:
     src: index.php.j2

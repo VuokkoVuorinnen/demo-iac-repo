@@ -14,5 +14,8 @@ users:
 package_update: true
 package_upgrade: false
 
+packages:
+  - openssh-server
+
 runcmd:
-  - systemctl enable ssh || true
+  - systemctl enable --now ssh || true

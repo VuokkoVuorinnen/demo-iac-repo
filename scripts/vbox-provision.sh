@@ -11,6 +11,13 @@ set -euo pipefail
 : "${SSH_PUBLIC_KEY:?SSH_PUBLIC_KEY is required}"
 : "${WORK_DIR:?WORK_DIR is required}"
 
+if [[ ! ${SSH_HOST_BIND+x} ]]; then
+  echo "SSH_HOST_BIND is required; use an empty value to bind all host interfaces." >&2
+  exit 1
+fi
+
+: "${HTTP_HOST_PORT:?HTTP_HOST_PORT is required}"
+
 log() {
   printf '\n[vbox] %s\n' "$*"
 }
@@ -62,8 +69,11 @@ users:
 package_update: true
 package_upgrade: false
 
+packages:
+  - openssh-server
+
 runcmd:
-  - systemctl enable ssh || true
+  - systemctl enable --now ssh || true
 EOF
 
 log "Creating cloud-init seed ISO"
@@ -83,7 +93,13 @@ VBoxManage import "${BOX_DIR}/box.ovf" \
 log "Configuring VM hardware and NAT networking"
 detail "CPUs: ${VM_CPUS}"
 detail "Memory: ${VM_MEMORY} MB"
-detail "SSH forward: 127.0.0.1:${SSH_HOST_PORT} -> guest:22"
+if [[ -n "${SSH_HOST_BIND}" ]]; then
+  detail "SSH forward: ${SSH_HOST_BIND}:${SSH_HOST_PORT} -> guest:22"
+  detail "HTTP forward: ${SSH_HOST_BIND}:${HTTP_HOST_PORT} -> guest:80"
+else
+  detail "SSH forward: all host interfaces:${SSH_HOST_PORT} -> guest:22"
+  detail "HTTP forward: all host interfaces:${HTTP_HOST_PORT} -> guest:80"
+fi
 VBoxManage modifyvm "${VM_NAME}" \
   --cpus "${VM_CPUS}" \
   --memory "${VM_MEMORY}" \
@@ -101,7 +117,9 @@ VBoxManage storageattach "${VM_NAME}" \
   --medium "${SEED_ISO}"
 
 VBoxManage modifyvm "${VM_NAME}" --natpf1 delete guestssh >/dev/null 2>&1 || true
-VBoxManage modifyvm "${VM_NAME}" --natpf1 "guestssh,tcp,127.0.0.1,${SSH_HOST_PORT},,22"
+VBoxManage modifyvm "${VM_NAME}" --natpf1 "guestssh,tcp,${SSH_HOST_BIND},${SSH_HOST_PORT},,22"
+VBoxManage modifyvm "${VM_NAME}" --natpf1 delete guesthttp >/dev/null 2>&1 || true
+VBoxManage modifyvm "${VM_NAME}" --natpf1 "guesthttp,tcp,${SSH_HOST_BIND},${HTTP_HOST_PORT},,80"
 
 log "Starting VM headless"
 VBoxManage startvm "${VM_NAME}" --type headless

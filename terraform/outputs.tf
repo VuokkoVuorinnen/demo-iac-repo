@@ -5,7 +5,7 @@ output "vm_name" {
 
 output "ssh_host" {
   description = "Host address used to reach the guest over forwarded SSH."
-  value       = "127.0.0.1"
+  value       = var.ssh_host
 }
 
 output "ssh_port" {
@@ -16,4 +16,9 @@ output "ssh_port" {
 output "ssh_user" {
   description = "SSH user configured in cloud-init."
   value       = var.ssh_username
+}
+
+output "http_url" {
+  description = "HTTP URL forwarded to the guest Apache service."
+  value       = "http://${var.ssh_host}:${var.http_host_port}/"
 }
