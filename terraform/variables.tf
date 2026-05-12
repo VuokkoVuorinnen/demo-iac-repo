@@ -32,8 +32,26 @@ variable "ssh_public_key" {
   type        = string
 }
 
+variable "ssh_host" {
+  description = "Host address Ansible/SSH should connect to for the forwarded guest SSH port."
+  type        = string
+  default     = "127.0.0.1"
+}
+
+variable "ssh_host_bind" {
+  description = "Host address VirtualBox NAT should bind for the forwarded guest SSH port. Use an empty string to bind all host interfaces."
+  type        = string
+  default     = "127.0.0.1"
+}
+
 variable "ssh_host_port" {
   description = "Host port forwarded to the guest's SSH port."
   type        = number
   default     = 2222
+}
+
+variable "http_host_port" {
+  description = "Host port forwarded to the guest's HTTP port."
+  type        = number
+  default     = 8080
 }

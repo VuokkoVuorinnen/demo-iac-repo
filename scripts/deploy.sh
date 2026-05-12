@@ -79,6 +79,39 @@ setup_base_image_default() {
   export TF_VAR_base_image="${DEFAULT_BOX_PATH}"
 }
 
+is_wsl() {
+  [[ -n "${WSL_INTEROP:-}" ]] || grep -qiE "(microsoft|wsl)" /proc/version 2>/dev/null
+}
+
+windows_host_ip_from_wsl() {
+  awk '/^nameserver[[:space:]]+/ { print $2; exit }' /etc/resolv.conf
+}
+
+setup_ssh_host_defaults() {
+  if [[ -n "${TF_VAR_ssh_host:-}" || -n "${TF_VAR_ssh_host_bind:-}" ]]; then
+    detail "Using SSH host settings from TF_VAR_ssh_host/TF_VAR_ssh_host_bind."
+    return 0
+  fi
+
+  if is_wsl; then
+    local windows_host_ip
+    windows_host_ip="$(windows_host_ip_from_wsl)"
+    if [[ -z "${windows_host_ip}" ]]; then
+      echo "Could not detect the Windows host IP from /etc/resolv.conf for WSL SSH forwarding." >&2
+      exit 1
+    fi
+
+    export TF_VAR_ssh_host="${windows_host_ip}"
+    export TF_VAR_ssh_host_bind=""
+    detail "Detected WSL; SSH will connect through Windows host ${TF_VAR_ssh_host}."
+    detail "VirtualBox SSH forwarding will listen on all Windows host interfaces."
+    return 0
+  fi
+
+  export TF_VAR_ssh_host="127.0.0.1"
+  export TF_VAR_ssh_host_bind="127.0.0.1"
+}
+
 validate_vagrant_box() {
   local box_file="$1"
 
@@ -164,6 +197,7 @@ require_command xorriso
 log "Preparing deployment inputs"
 setup_ssh_key_defaults
 setup_base_image_default
+setup_ssh_host_defaults
 
 require_var TF_VAR_base_image
 require_var TF_VAR_ssh_public_key
